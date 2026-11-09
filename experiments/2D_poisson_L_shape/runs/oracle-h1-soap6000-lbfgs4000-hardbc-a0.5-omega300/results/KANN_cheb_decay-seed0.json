@@ -1,0 +1,77 @@
+{
+  "job": {
+    "omega_deg": 300,
+    "model": "KANN_cheb_decay",
+    "seed": 0,
+    "bc": "hard",
+    "fit": "h1"
+  },
+  "reference_run": "soap6000-lbfgs4000-hardbc-a0.5-omega300",
+  "n_params": 18900,
+  "fit": {
+    "rel_l2": 3.0664760534304374e-05,
+    "max_err": 0.001094334254327211,
+    "pinn_loss": 0.05446216583462702,
+    "residual_loss": 0.054462165820273606,
+    "residual_share_corner": 0.8973444651534698,
+    "fit_loss": 4.310549702103124e-08,
+    "stop_reasons": [
+      "converged",
+      "max_steps"
+    ],
+    "train_time": 1372.9131815
+  },
+  "warm": {
+    "rel_l2": 0.0003647408708899873,
+    "max_err": 0.0034227372238900683,
+    "pinn_loss": 1.9915400730313164e-06,
+    "residual_loss": 1.9652614772276316e-06,
+    "residual_share_corner": 0.012666995401186439,
+    "best_loss": 1.9915400730314024e-06,
+    "stop_reasons": [
+      "max_steps"
+    ],
+    "train_time": 1499.354563832996
+  },
+  "settings": {
+    "train": {
+      "stages": [
+        {
+          "optimizer": "soap",
+          "steps": 6000,
+          "lr": 0.001,
+          "options": {}
+        },
+        {
+          "optimizer": "lbfgs",
+          "steps": 4000,
+          "lr": null,
+          "options": {}
+        }
+      ],
+      "seeds": [
+        0
+      ],
+      "check_every": 100,
+      "rel_tol": 1e-06,
+      "patience": 5,
+      "restore_best": true,
+      "verbose_every": 0
+    },
+    "warm_stage": {
+      "optimizer": "lbfgs",
+      "steps": 4000,
+      "lr": null,
+      "options": {}
+    },
+    "collocation": {
+      "n": 64
+    },
+    "bc_density": 75,
+    "bc_beta": 1.0,
+    "phi_alpha": 0.5,
+    "n_eval": 128
+  },
+  "created": "2026-11-09T15:43:23",
+  "x64": true
+}

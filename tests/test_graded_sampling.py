@@ -2,7 +2,8 @@
 corner domains of experiments/2D_poisson_L_shape.
 
 Run with `python tests/test_graded_sampling.py`, or with pytest if installed.
-Run directly, it also saves a plot of the points to tests/test_plots.
+Run directly, it also saves plots of the interior and boundary points to
+tests/test_plots.
 """
 
 import importlib.util
@@ -132,6 +133,47 @@ def plot_points(deg=270, beta=2.0):
     return path
 
 
+def plot_boundary_points(deg=270, beta=2.0, zoom=0.15):
+    """Evenly spaced boundary points next to those graded toward the corner on
+    the two edges meeting there, over the whole square and zoomed on the corner."""
+    omega = deg * pi / 180
+    sets = {
+        "Evenly spaced (BC_BETA = 1)": lshape.boundary_points(
+            omega, lshape.BC_DENSITY, 1.0
+        ),
+        f"Graded (BC_BETA = {beta:g})": lshape.boundary_points(
+            omega, lshape.BC_DENSITY, beta
+        ),
+    }
+
+    fig, axes = plt.subplots(2, 2, figsize=(10, 10), layout="constrained")
+    for col, (label, pts) in enumerate(sets.items()):
+        _, theta = lshape.polar(pts[:, 0], pts[:, 1])
+        r = jnp.linalg.norm(pts, axis=1)
+        # The two corner edges are the ones BC_BETA grades.
+        on_edges = (r < 1e-12) | (theta < 1e-6) | (jnp.abs(theta - omega) < 1e-6)
+        near = int(jnp.sum(r < 0.1))
+        for row, lim in enumerate((1.05, zoom)):
+            ax = axes[row, col]
+            ax.scatter(*pts[~on_edges].T, s=6, color="C0", label="outer square")
+            ax.scatter(*pts[on_edges].T, s=6, color="C3", label="corner edges")
+            ax.plot(0.0, 0.0, "k+", ms=12)
+            ax.set_xlim(-lim, lim)
+            ax.set_ylim(-lim, lim)
+            ax.set_aspect("equal")
+            ax.grid(True, alpha=0.3)
+        axes[0, col].set_title(f"{label}\n{pts.shape[0]} points, {near} with r < 0.1")
+        axes[1, col].set_title(f"zoom on the corner, |x|, |y| < {zoom:g}")
+    axes[0, 0].legend(loc="lower left")
+    fig.suptitle(f"Boundary points, omega = {deg} deg")
+
+    PLOT_DIR.mkdir(exist_ok=True)
+    path = PLOT_DIR / f"graded_boundary_points_omega{deg}_b{beta:g}.png"
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
+
+
 if __name__ == "__main__":
     tests = [(name, f) for name, f in globals().items() if name.startswith("test_")]
     for name, f in tests:
@@ -139,3 +181,4 @@ if __name__ == "__main__":
         print(f"passed  {name}")
     print(f"All {len(tests)} tests passed.")
     print(f"saved   {plot_points().relative_to(REPO_ROOT)}")
+    print(f"saved   {plot_boundary_points().relative_to(REPO_ROOT)}")

@@ -1,0 +1,14 @@
+FEM convergence rates p, error ~ dofs^-p
+
+ omega  lambda   P1_uniform  P1_adaptive   P2_uniform  P2_adaptive
+   200   0.900         0.90         1.00         0.95         1.47
+   225   0.800         0.80         1.00         0.83         1.53
+   270   0.667         0.66         1.03         0.68         1.51
+   300   0.600         0.60         1.02         0.61         1.47
+   360   0.500         0.50         1.02         0.50         1.46
+
+dofs each FEM method needs to match the network's median error
+
+ omega  network                            rel L2   P1_uniform  P1_adaptive   P2_uniform  P2_adaptive
+   270  MLP (RAD points)                7.576e-03          173           54           87           53
+   270  Chebyshev KAN (RAD points)      3.433e-03          546          122          239           84

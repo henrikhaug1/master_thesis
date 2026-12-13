@@ -1,0 +1,124 @@
+{
+  "settings": {
+    "model": {
+      "type": "MLPConfig",
+      "widths": [
+        2,
+        96,
+        96,
+        96,
+        1
+      ],
+      "activation": "silu",
+      "init": "lecun_normal"
+    },
+    "train": {
+      "stages": [
+        {
+          "optimizer": "soap",
+          "steps": 6000,
+          "lr": 0.001,
+          "options": {},
+          "early_stop": false
+        },
+        {
+          "optimizer": "lbfgs",
+          "steps": 10000,
+          "lr": null,
+          "options": {},
+          "early_stop": true
+        }
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "check_every": 100,
+      "rel_tol": 1e-06,
+      "patience": 5,
+      "restore_best": true,
+      "verbose_every": 500
+    },
+    "problem": {
+      "omega_deg": 270,
+      "n_eval": 128,
+      "bc_density": 75,
+      "bc_beta": 1.0
+    },
+    "collocation": {
+      "type": "RADCollocation",
+      "n": 3072,
+      "n_candidates": 30000,
+      "k": 1.0,
+      "c": 1.0,
+      "every": 500,
+      "seed": 0
+    },
+    "wrap": null
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "n_params": 19009,
+      "rel_l2": 0.007117156123320006,
+      "max_err": 0.07115075203176192,
+      "best_loss": 0.00010806981015930905,
+      "n_steps": 16000,
+      "train_time": 396.0743090410251,
+      "stage_ends": [
+        6000,
+        16000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {}
+    },
+    {
+      "seed": 1,
+      "n_params": 19009,
+      "rel_l2": 0.007575563947439317,
+      "max_err": 0.0738715640828133,
+      "best_loss": 0.00011982885622958476,
+      "n_steps": 16000,
+      "train_time": 402.5709792500129,
+      "stage_ends": [
+        6000,
+        16000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {}
+    },
+    {
+      "seed": 2,
+      "n_params": 19009,
+      "rel_l2": 0.007640037233666263,
+      "max_err": 0.07419778923918234,
+      "best_loss": 0.00012294558576001572,
+      "n_steps": 16000,
+      "train_time": 395.10248879203573,
+      "stage_ends": [
+        6000,
+        16000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {}
+    }
+  ],
+  "created": "2026-12-08T15:38:42",
+  "versions": {
+    "jax": "0.11.1",
+    "flax": "0.12.9",
+    "optax": "0.2.8",
+    "soap-jax": "0.2.2"
+  },
+  "x64": true
+}

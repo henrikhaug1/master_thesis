@@ -1,0 +1,118 @@
+{
+  "settings": {
+    "model": {
+      "type": "MLPConfig",
+      "widths": [
+        1,
+        48,
+        48,
+        48,
+        1
+      ],
+      "activation": "silu",
+      "init": "lecun_normal"
+    },
+    "train": {
+      "stages": [
+        {
+          "optimizer": "soap",
+          "steps": 5000,
+          "lr": 0.003,
+          "options": {},
+          "early_stop": false
+        },
+        {
+          "optimizer": "lbfgs",
+          "steps": 10000,
+          "lr": null,
+          "options": {},
+          "early_stop": true
+        }
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "check_every": 100,
+      "rel_tol": 1e-06,
+      "patience": 5,
+      "restore_best": true,
+      "verbose_every": 500
+    },
+    "problem": {
+      "domain": [
+        0.0,
+        1.0
+      ],
+      "alpha": 0.6666666666666666,
+      "n_grid": 400,
+      "n_eval": 1000,
+      "bc": "soft",
+      "hard_bc_power": null
+    },
+    "collocation": null,
+    "wrap": null
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "n_params": 4849,
+      "rel_l2": 0.007635893230737893,
+      "max_err": 0.003255042773861596,
+      "best_loss": 0.000440280102847876,
+      "n_steps": 15000,
+      "train_time": 33.558695249957964,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ]
+    },
+    {
+      "seed": 1,
+      "n_params": 4849,
+      "rel_l2": 0.0055084902061566686,
+      "max_err": 0.0023086528999692567,
+      "best_loss": 0.0007746881920176587,
+      "n_steps": 15000,
+      "train_time": 32.764044957992155,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ]
+    },
+    {
+      "seed": 2,
+      "n_params": 4849,
+      "rel_l2": 0.007493661718948685,
+      "max_err": 0.00322671057246254,
+      "best_loss": 0.0004062844442711983,
+      "n_steps": 15000,
+      "train_time": 33.204062124947086,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ]
+    }
+  ],
+  "created": "2026-12-04T13:47:36",
+  "versions": {
+    "jax": "0.11.1",
+    "flax": "0.12.9",
+    "optax": "0.2.8",
+    "soap-jax": "0.2.2"
+  },
+  "x64": true
+}

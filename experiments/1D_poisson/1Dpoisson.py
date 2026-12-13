@@ -27,7 +27,7 @@ N_EVAL = 1000  # where the error is measured; only the endpoints are collocation
 HARD_BC = True  # impose u(0) = u(1) = 0 exactly instead of as a loss term
 
 TRAIN = TrainConfig(
-    stages=(Stage("soap", 6000, lr=3e-3), Stage("lbfgs", 4000)),
+    stages=(Stage("soap", 5000, lr=3e-3, early_stop=False), Stage("lbfgs", 10000)),
     seeds=(0, 1, 2),
 )
 

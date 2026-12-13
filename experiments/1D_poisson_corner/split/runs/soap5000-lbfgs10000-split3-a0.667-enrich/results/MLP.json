@@ -1,0 +1,140 @@
+{
+  "settings": {
+    "model": {
+      "type": "EnrichedSplitConfig",
+      "net": {
+        "widths": [
+          1,
+          27,
+          27,
+          27,
+          1
+        ],
+        "activation": "silu",
+        "init": "lecun_normal"
+      },
+      "n_nets": 3
+    },
+    "train": {
+      "stages": [
+        {
+          "optimizer": "soap",
+          "steps": 5000,
+          "lr": 0.003,
+          "options": {},
+          "early_stop": false
+        },
+        {
+          "optimizer": "lbfgs",
+          "steps": 10000,
+          "lr": null,
+          "options": {},
+          "early_stop": true
+        }
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "check_every": 100,
+      "rel_tol": 1e-06,
+      "patience": 5,
+      "restore_best": true,
+      "verbose_every": 500
+    },
+    "problem": {
+      "alpha": 0.6666666666666666,
+      "n_nets": 3,
+      "ratio": 0.25,
+      "hole": 0.125,
+      "out_power": 0.5,
+      "enrich": true,
+      "n_grid": 400,
+      "n_eval": 1000,
+      "w_bc": 1.0,
+      "w_match": 1.0
+    },
+    "collocation": null,
+    "wrap": null
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "n_params": 4783,
+      "rel_l2": 3.517381064479699e-06,
+      "max_err": 1.569216312058419e-06,
+      "best_loss": 1.0168495229318964e-07,
+      "n_steps": 15000,
+      "train_time": 32.17630462499801,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 3.5154500276436e-06,
+        "h1_semi": 4.7666570839465867e-05,
+        "corner": 2.3526892728671576e-06,
+        "c": 1.000346923167192
+      }
+    },
+    {
+      "seed": 1,
+      "n_params": 4783,
+      "rel_l2": 4.4464777865932765e-05,
+      "max_err": 1.8841899782656713e-05,
+      "best_loss": 1.5329426216169827e-07,
+      "n_steps": 15000,
+      "train_time": 31.558363958029076,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 4.4443619314007664e-05,
+        "h1_semi": 6.279149687650991e-05,
+        "corner": 1.9228491120581543e-05,
+        "c": 1.000364602197046
+      }
+    },
+    {
+      "seed": 2,
+      "n_params": 4783,
+      "rel_l2": 1.0062101068025896e-05,
+      "max_err": 4.056636889238074e-06,
+      "best_loss": 1.0642887654087859e-07,
+      "n_steps": 15000,
+      "train_time": 31.72233183402568,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 1.0060177127553409e-05,
+        "h1_semi": 4.958345867013118e-05,
+        "corner": 1.6774823696588075e-05,
+        "c": 1.0003534812565533
+      }
+    }
+  ],
+  "created": "2026-12-13T12:03:03",
+  "versions": {
+    "jax": "0.11.1",
+    "flax": "0.12.9",
+    "optax": "0.2.8",
+    "soap-jax": "0.2.2"
+  },
+  "x64": true
+}

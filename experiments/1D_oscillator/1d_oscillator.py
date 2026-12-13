@@ -25,7 +25,7 @@ COLLOCATION = GridCollocation(n=200)  # interior points; see src.config for othe
 N_EVAL = 1000  # where the error is measured; only the endpoints are collocation points
 
 TRAIN = TrainConfig(
-    stages=(Stage("soap", 6000, lr=1e-3), Stage("lbfgs", 4000)),
+    stages=(Stage("soap", 5000, lr=1e-3, early_stop=False), Stage("lbfgs", 10000)),
     seeds=(0, 1, 2),
 )
 

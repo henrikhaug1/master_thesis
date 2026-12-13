@@ -1,0 +1,137 @@
+{
+  "settings": {
+    "model": {
+      "type": "MLPConfig",
+      "widths": [
+        1,
+        48,
+        48,
+        48,
+        1
+      ],
+      "activation": "silu",
+      "init": "lecun_normal"
+    },
+    "train": {
+      "stages": [
+        {
+          "optimizer": "soap",
+          "steps": 5000,
+          "lr": 0.003,
+          "options": {},
+          "early_stop": false
+        },
+        {
+          "optimizer": "lbfgs",
+          "steps": 10000,
+          "lr": null,
+          "options": {},
+          "early_stop": true
+        }
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "check_every": 100,
+      "rel_tol": 1e-06,
+      "patience": 5,
+      "restore_best": true,
+      "verbose_every": 500
+    },
+    "problem": {
+      "domain": [
+        0.0,
+        1.0
+      ],
+      "alpha": 0.6666666666666666,
+      "n_grid": 200,
+      "points": "grid",
+      "n_graded_train": null,
+      "n_eval": 1000,
+      "bc": "soft",
+      "hard_bc_power": null,
+      "loss": "residual",
+      "w_bc": 1.0
+    },
+    "collocation": null,
+    "wrap": null
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "n_params": 4849,
+      "rel_l2": 0.011650950578365899,
+      "max_err": 0.004957805888357442,
+      "best_loss": 8.480966820135827e-05,
+      "n_steps": 15000,
+      "train_time": 27.64492833300028,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 0.011652922212763282,
+        "h1_semi": 0.23658179646283403,
+        "h1": 0.22881370238667398
+      }
+    },
+    {
+      "seed": 1,
+      "n_params": 4849,
+      "rel_l2": 0.010815952951405753,
+      "max_err": 0.004604819888250861,
+      "best_loss": 5.168752914255456e-05,
+      "n_steps": 15000,
+      "train_time": 27.337117500021122,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 0.01081760223719812,
+        "h1_semi": 0.2360757997471243,
+        "h1": 0.22832174076538087
+      }
+    },
+    {
+      "seed": 2,
+      "n_params": 4849,
+      "rel_l2": 0.010959452053456723,
+      "max_err": 0.004651721794553049,
+      "best_loss": 4.2563515723625554e-05,
+      "n_steps": 15000,
+      "train_time": 27.676252000033855,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 0.010961219951295356,
+        "h1_semi": 0.23525425968163594,
+        "h1": 0.22752774543697055
+      }
+    }
+  ],
+  "created": "2026-12-08T16:48:35",
+  "versions": {
+    "jax": "0.11.1",
+    "flax": "0.12.9",
+    "optax": "0.2.8",
+    "soap-jax": "0.2.2"
+  },
+  "x64": true
+}

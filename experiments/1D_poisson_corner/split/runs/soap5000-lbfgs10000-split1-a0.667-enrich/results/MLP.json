@@ -1,0 +1,140 @@
+{
+  "settings": {
+    "model": {
+      "type": "EnrichedSplitConfig",
+      "net": {
+        "widths": [
+          1,
+          48,
+          48,
+          48,
+          1
+        ],
+        "activation": "silu",
+        "init": "lecun_normal"
+      },
+      "n_nets": 1
+    },
+    "train": {
+      "stages": [
+        {
+          "optimizer": "soap",
+          "steps": 5000,
+          "lr": 0.003,
+          "options": {},
+          "early_stop": false
+        },
+        {
+          "optimizer": "lbfgs",
+          "steps": 10000,
+          "lr": null,
+          "options": {},
+          "early_stop": true
+        }
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "check_every": 100,
+      "rel_tol": 1e-06,
+      "patience": 5,
+      "restore_best": true,
+      "verbose_every": 500
+    },
+    "problem": {
+      "alpha": 0.6666666666666666,
+      "n_nets": 1,
+      "ratio": 0.25,
+      "hole": 0.125,
+      "out_power": 0.5,
+      "enrich": true,
+      "n_grid": 400,
+      "n_eval": 1000,
+      "w_bc": 1.0,
+      "w_match": 1.0
+    },
+    "collocation": null,
+    "wrap": null
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "n_params": 4850,
+      "rel_l2": 3.052684424623918e-05,
+      "max_err": 1.712148890764542e-05,
+      "best_loss": 1.1591523507376429e-06,
+      "n_steps": 15000,
+      "train_time": 37.31407787499484,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 3.0475229847594515e-05,
+        "h1_semi": 0.0002618083515556996,
+        "corner": 0.00010610236423507658,
+        "c": 1.0014793939249895
+      }
+    },
+    {
+      "seed": 1,
+      "n_params": 4850,
+      "rel_l2": 5.799947469092387e-06,
+      "max_err": 3.6957512291602157e-06,
+      "best_loss": 3.4484459785613055e-06,
+      "n_steps": 15000,
+      "train_time": 36.704941499978304,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 5.781178549652529e-06,
+        "h1_semi": 0.0002883865101902888,
+        "corner": 9.181955397345217e-06,
+        "c": 1.0016212006712688
+      }
+    },
+    {
+      "seed": 2,
+      "n_params": 4850,
+      "rel_l2": 1.8792438940518297e-05,
+      "max_err": 1.1527960573465279e-05,
+      "best_loss": 3.4024779603674998e-06,
+      "n_steps": 15000,
+      "train_time": 37.25679312495049,
+      "stage_ends": [
+        5000,
+        15000
+      ],
+      "stop_reasons": [
+        "max_steps",
+        "max_steps"
+      ],
+      "metrics": {
+        "l2_quad": 1.8748860620425298e-05,
+        "h1_semi": 0.00029027753227943816,
+        "corner": 6.361184080415141e-05,
+        "c": 1.0016306330620899
+      }
+    }
+  ],
+  "created": "2026-12-13T11:52:35",
+  "versions": {
+    "jax": "0.11.1",
+    "flax": "0.12.9",
+    "optax": "0.2.8",
+    "soap-jax": "0.2.2"
+  },
+  "x64": true
+}

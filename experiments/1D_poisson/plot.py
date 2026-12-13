@@ -15,13 +15,19 @@ if str(REPO_ROOT) not in sys.path:
 
 import jax.numpy as jnp
 
-from src.experiment import _common_steps, _pad, load_results, median_prediction
+from src.experiment import (
+    _common_steps,
+    _pad,
+    load_results,
+    median_prediction,
+    stage_switches,
+)
 from src.metrics import max_error, rel_l2_error
 from src.plotting import plot_loss_bands, plot_solution_grid
 
 OUT_DIR = Path(__file__).parent
 TITLE = "1D Poisson"
-RUN = "soap6000-lbfgs4000"  # folder under runs/ holding the networks
+RUN = "soap5000-lbfgs10000"  # folder under runs/ holding the networks
 FEM_FILE = OUT_DIR / "runs" / "fem" / "results" / "fem.npz"
 
 
@@ -56,6 +62,8 @@ def summary(results, fem) -> str:
             f"{rel.mean():>14.3e} +- {rel.std(ddof=1):<7.1e}"
             f"{jnp.median(err):>12.3e}{jnp.median(time):>10.1f}"
         )
+    if fem is None:
+        return "\n".join(rows)
     solve_time = (
         f"{float(fem['solve_time']):>10.3f}" if "solve_time" in fem else f"{'-':>10}"
     )
@@ -67,12 +75,23 @@ def summary(results, fem) -> str:
 
 
 def main():
-    results = load_results(OUT_DIR / "runs" / RUN)
-    fem = load_fem(FEM_FILE)
-    x = fem["x"]
+    run_dir = OUT_DIR / "runs" / RUN
+    results = load_results(run_dir)
+    # Without the FEM file the figures are drawn without the FEM reference.
+    fem = load_fem(FEM_FILE) if FEM_FILE.exists() else None
+    if fem is None:
+        print(f"No FEM result at {FEM_FILE}; plotting the networks only.")
+    # The evaluation points and exact solution are stored with every model.
+    with jnp.load(next((run_dir / "results").glob("*.npz"))) as data:
+        x, u_exact = jnp.asarray(data["x"]), jnp.asarray(data["u_exact"])
+    references = {} if fem is None else {fem["label"]: fem["rel_l2"]}
+    fem_curve = {} if fem is None else {fem["label"]: fem["u"]}
     figs = OUT_DIR / "figs"
     figs.mkdir(exist_ok=True)
     slug = TITLE.replace(" ", "_")
+
+    # Where SOAP hands over to L-BFGS, if every seed switched at the same step.
+    marks = stage_switches(results)
 
     # FEM has no training history, so it only appears as a reference level.
     curves = {n: _common_steps(runs) for n, runs in results.items()}
@@ -82,20 +101,22 @@ def main():
         f"{TITLE} - relative L2 error (median over seeds)",
         steps={n: s for n, (s, _) in curves.items()},
         y_label="rel. L2 error",
-        references={fem["label"]: fem["rel_l2"]},
+        references=references,
+        marks=marks,
     )
     plot_loss_bands(
         {n: _pad([r["loss_history"] for r in runs]) for n, runs in results.items()},
         str(figs / f"{slug}_loss.pdf"),
         f"{TITLE} - loss (median over seeds)",
+        marks=marks,
     )
 
     plot_solution_grid(
         x,
-        fem["u_exact"],
+        u_exact,
         {
             **{n: median_prediction(runs) for n, runs in results.items()},
-            fem["label"]: fem["u"],
+            **fem_curve,
         },
         "x",
         "u(x)",

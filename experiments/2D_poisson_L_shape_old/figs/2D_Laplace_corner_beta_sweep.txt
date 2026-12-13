@@ -1,0 +1,68 @@
+ omega  points  model              beta  rel L2 (median)     corner  / oracle  x better  seeds
+----------------------------------------------------------------------------------------------
+   270  graded  KANN_cheb_decay       0        7.359e-01  1.017e+00   29620.1       0.0      3
+   270  graded  KANN_cheb_decay    0.25        5.661e-01  1.015e+00   22784.8       0.0      3
+   270  graded  KANN_cheb_decay     0.5        2.289e-01  1.011e+00    9213.0       0.0      3
+   270  graded  KANN_cheb_decay    0.75        9.050e-04  5.473e-03      36.4       3.8      3
+   270  graded  KANN_cheb_decay       1        1.221e-04  8.194e-04       4.9      27.8      3
+   270  graded  KANN_cheb_decay     1.5        1.757e-04  6.486e-03       7.1      19.3      3
+   270  graded  KANN_cheb_decay       2        8.885e-04  3.103e-02      35.8       3.8      3
+
+   270  graded  MLP                   0        7.385e-01  9.620e-01    8438.8       0.0      3
+   270  graded  MLP                0.25        5.888e-01  8.063e-01    6727.7       0.0      3
+   270  graded  MLP                 0.5        9.658e-02  2.090e-01    1103.6       0.1      3
+   270  graded  MLP                0.75        5.024e-03  2.366e-02      57.4       1.3      3
+   270  graded  MLP                   1        4.679e-04  3.179e-03       5.3      14.4      3
+   270  graded  MLP                 1.5        5.817e-04  2.192e-02       6.6      11.6      3
+   270  graded  MLP                   2        1.441e-03  4.931e-02      16.5       4.7      3
+
+   270  grid    KANN_cheb_decay       0        3.292e-04  1.154e-02      13.3      10.3      3
+   270  grid    KANN_cheb_decay    0.25        3.297e-04  1.152e-02      13.3      10.3      3
+   270  grid    KANN_cheb_decay     0.5        3.241e-04  1.153e-02      13.0      10.5      3
+   270  grid    KANN_cheb_decay    0.75        3.415e-04  1.170e-02      13.7       9.9      3
+   270  grid    KANN_cheb_decay       1        3.172e-04  1.122e-02      12.8      10.7      3
+   270  grid    KANN_cheb_decay     1.5        3.150e-04  1.155e-02      12.7      10.8      3
+   270  grid    KANN_cheb_decay       2        9.648e-04  3.329e-02      38.8       3.5      3
+
+   270  grid    MLP                   0        4.517e-04  1.178e-02       5.2      14.9      3
+   270  grid    MLP                0.25        4.077e-04  1.159e-02       4.7      16.5      3
+   270  grid    MLP                 0.5        3.671e-04  1.146e-02       4.2      18.4      3
+   270  grid    MLP                0.75        3.415e-04  1.095e-02       3.9      19.7      3
+   270  grid    MLP                   1        2.945e-04  1.104e-02       3.4      22.9      3
+   270  grid    MLP                 1.5        5.795e-04  2.133e-02       6.6      11.6      3
+   270  grid    MLP                   2        1.446e-03  4.965e-02      16.5       4.7      3
+
+   360  graded  KANN_cheb_decay       0        8.072e-01  9.919e-01   13811.1       0.2      3
+   360  graded  KANN_cheb_decay    0.25        6.518e-01  1.010e+00   11150.9       0.3      3
+   360  graded  KANN_cheb_decay     0.5        4.809e-01  1.006e+00    8228.2       0.4      3
+   360  graded  KANN_cheb_decay    0.75        3.848e-03  2.074e-02      65.8      47.5      3
+   360  graded  KANN_cheb_decay       1        4.478e-04  4.942e-03       7.7     408.4      3
+   360  graded  KANN_cheb_decay     1.5        3.963e-04  7.357e-03       6.8     461.5      3
+   360  graded  KANN_cheb_decay       2        8.970e-04  1.700e-02      15.3     203.9      3
+
+   360  graded  MLP                   0        7.921e-01  9.850e-01    4272.1       0.2      3
+   360  graded  MLP                0.25        8.165e-01  9.935e-01    4403.6       0.2      3
+   360  graded  MLP                 0.5        2.375e-01  3.704e-01    1280.9       0.8      3
+   360  graded  MLP                0.75        1.059e-02  4.059e-02      57.1      17.3      3
+   360  graded  MLP                   1        2.113e-03  2.098e-02      11.4      86.6      3
+   360  graded  MLP                 1.5        1.659e-03  2.795e-02       8.9     110.3      3
+   360  graded  MLP                   2        2.207e-03  3.683e-02      11.9      82.9      3
+
+   360  grid    KANN_cheb_decay       0        2.981e-04  3.951e-03       5.1     613.5      3
+   360  grid    KANN_cheb_decay    0.25        2.241e-04  4.395e-03       3.8     816.2      3
+   360  grid    KANN_cheb_decay     0.5        2.270e-04  4.587e-03       3.9     805.7      3
+   360  grid    KANN_cheb_decay    0.75        2.037e-04  4.039e-03       3.5     897.9      3
+   360  grid    KANN_cheb_decay       1        2.274e-04  4.643e-03       3.9     804.1      3
+   360  grid    KANN_cheb_decay     1.5        1.731e-04  3.922e-03       3.0    1056.3      3
+   360  grid    KANN_cheb_decay       2        1.029e-03  1.913e-02      17.6     177.7      3
+
+   360  grid    MLP                   0        3.305e-03  4.776e-03      17.8      55.3      3
+   360  grid    MLP                0.25        1.247e-03  3.360e-03       6.7     146.7      3
+   360  grid    MLP                 0.5        5.952e-04  3.440e-03       3.2     307.3      3
+   360  grid    MLP                0.75        7.422e-04  4.841e-03       4.0     246.4      3
+   360  grid    MLP                   1        1.061e-03  1.311e-02       5.7     172.4      3
+   360  grid    MLP                 1.5        1.465e-03  2.604e-02       7.9     124.9      3
+   360  grid    MLP                   2        2.247e-03  3.753e-02      12.1      81.4      3
+
+/ oracle: median rel. L2 error over that of the oracle H1 fit (hard bc) of the same model and omega; 1 means the PINN reaches what the network can.
+x better: median rel. L2 error of the original PINN (soft bc, grid, no weight) over this one.

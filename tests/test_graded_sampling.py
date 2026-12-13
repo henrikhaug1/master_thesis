@@ -1,5 +1,5 @@
 """Checks that GradedCollocation places points and weights correctly on the
-corner domains of experiments/2D_poisson_L_shape.
+corner domains of experiments/2D_poisson_L_shape_old.
 
 Run with `python tests/test_graded_sampling.py`, or with pytest if installed.
 Run directly, it also saves plots of the interior and boundary points to
@@ -24,7 +24,7 @@ from src.config import GradedCollocation, GridCollocation  # noqa: E402
 
 # The experiment's file name starts with a digit, so it is loaded by path.
 _spec = importlib.util.spec_from_file_location(
-    "lshape", REPO_ROOT / "experiments/2D_poisson_L_shape/2D_poisson_L_shape.py"
+    "lshape", REPO_ROOT / "experiments/2D_poisson_L_shape_old/2D_poisson_L_shape.py"
 )
 lshape = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lshape)
@@ -52,7 +52,9 @@ def exact_grad2_integral(omega):
     lam / 2 times the integral of R(theta)^(2 lam) dtheta. Singular at the
     corner for omega > 180 degrees."""
     lam = pi / omega
-    return theta_integral(lambda t: lam / 2 * lshape.square_radius(t) ** (2 * lam), omega)
+    return theta_integral(
+        lambda t: lam / 2 * lshape.square_radius(t) ** (2 * lam), omega
+    )
 
 
 def graded(omega, beta):
@@ -116,7 +118,9 @@ def plot_points(deg=270, beta=2.0):
     grid, _ = GridCollocation(n=64).points(lshape.domain(omega))
     pts, w = graded(omega, beta)
 
-    fig, (ax_grid, ax_graded) = plt.subplots(1, 2, figsize=(11, 5), layout="constrained")
+    fig, (ax_grid, ax_graded) = plt.subplots(
+        1, 2, figsize=(11, 5), layout="constrained"
+    )
     ax_grid.scatter(grid[:, 0], grid[:, 1], s=1)
     ax_grid.set_title(f"Grid 64 ({grid.shape[0]} points)")
     sc = ax_graded.scatter(pts[:, 0], pts[:, 1], s=1, c=jnp.log10(w))

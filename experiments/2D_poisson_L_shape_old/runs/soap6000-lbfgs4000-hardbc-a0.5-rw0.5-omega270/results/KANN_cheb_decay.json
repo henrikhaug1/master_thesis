@@ -1,0 +1,135 @@
+{
+  "settings": {
+    "model": {
+      "type": "KANNConfig",
+      "widths": [
+        2,
+        36,
+        36,
+        36,
+        1
+      ],
+      "basis": "cheb",
+      "basis_options": {
+        "degree": 5,
+        "scale": 2.0,
+        "decay": -2.0
+      },
+      "input_options": {
+        "domain": [
+          [
+            -1.0,
+            -1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "coeff_std": 0.1,
+      "base_init": "he_uniform",
+      "decay_in_forward": false
+    },
+    "train": {
+      "stages": [
+        {
+          "optimizer": "soap",
+          "steps": 6000,
+          "lr": 0.001,
+          "options": {}
+        },
+        {
+          "optimizer": "lbfgs",
+          "steps": 4000,
+          "lr": null,
+          "options": {}
+        }
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "check_every": 100,
+      "rel_tol": 1e-06,
+      "patience": 5,
+      "restore_best": true,
+      "verbose_every": 500
+    },
+    "problem": {
+      "omega_deg": 270,
+      "n_eval": 128,
+      "bc_density": 75,
+      "hard_bc": "corner edges",
+      "phi_alpha": 0.5,
+      "res_beta": 0.5
+    },
+    "collocation": {
+      "type": "GridCollocation",
+      "n": 64
+    },
+    "wrap": "hard_bc"
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "n_params": 18900,
+      "rel_l2": 0.0003241033660168894,
+      "max_err": 0.004469649213606382,
+      "best_loss": 1.19008031228805e-07,
+      "n_steps": 8701,
+      "train_time": 2838.320252291989,
+      "stage_ends": [
+        4701,
+        8701
+      ],
+      "stop_reasons": [
+        "converged",
+        "max_steps"
+      ]
+    },
+    {
+      "seed": 1,
+      "n_params": 18900,
+      "rel_l2": 0.0003507867426070371,
+      "max_err": 0.0043132751517910226,
+      "best_loss": 1.0608780599478008e-07,
+      "n_steps": 7901,
+      "train_time": 2609.124829334003,
+      "stage_ends": [
+        3901,
+        7901
+      ],
+      "stop_reasons": [
+        "converged",
+        "max_steps"
+      ]
+    },
+    {
+      "seed": 2,
+      "n_params": 18900,
+      "rel_l2": 0.00030860600046737094,
+      "max_err": 0.0038911024992772936,
+      "best_loss": 1.3395870110184768e-07,
+      "n_steps": 8201,
+      "train_time": 2702.589591416996,
+      "stage_ends": [
+        4201,
+        8201
+      ],
+      "stop_reasons": [
+        "converged",
+        "max_steps"
+      ]
+    }
+  ],
+  "created": "2026-11-10T21:24:41",
+  "versions": {
+    "jax": "0.11.1",
+    "flax": "0.12.9",
+    "optax": "0.2.8",
+    "soap-jax": "0.2.2"
+  },
+  "x64": true
+}

@@ -37,6 +37,7 @@ def compare_models(
     collocation: CollocationConfig | None = None,
     resampler: Resampler | None = None,
     wrap: Callable[[nnx.Module], nnx.Module] | None = None,
+    metrics_fn: Callable[[nnx.Module], dict[str, float]] | None = None,
     overrides: Mapping[str, TrainConfig] | None = None,
     run_name: str | None = None,
     x: Array | None = None,
@@ -48,6 +49,8 @@ def compare_models(
     `collocation` is only recorded, with the settings and in the default run
     name; the points themselves are already inside `loss`. With a `resampler`
     (see src.train.train), `loss` takes the points as its second argument.
+    `metrics_fn(model)` returns further errors of the trained model, e.g. the
+    H1 errors of src.metrics.rel_h1_errors; they are saved and tabulated.
     """
     if run_name is None:
         tag = collocation.tag if collocation is not None else ""
@@ -56,7 +59,7 @@ def compare_models(
     figs = run_dir / "figs"
     # A rerun replaces the run as a whole: left in place, the files of a model
     # since removed from `models` would be loaded and plotted with the new ones.
-    for sub in ("results", "figs"):
+    for sub in ("results", "figs", "models"):
         shutil.rmtree(run_dir / sub, ignore_errors=True)
     figs.mkdir(parents=True, exist_ok=True)
 
@@ -64,7 +67,7 @@ def compare_models(
     for name, model_cfg in models.items():
         cfg = (overrides or {}).get(name, train_cfg)
         settings = {
-            "model": {"type": type(model_cfg).__name__, **asdict(model_cfg)},
+            "model": _model_settings(model_cfg),
             "train": asdict(cfg),
             "problem": dict(problem or {}),
             "collocation": None
@@ -73,15 +76,27 @@ def compare_models(
             "wrap": None if wrap is None else wrap.__name__,
         }
         print(f"\n ----- MODEL: {name} -----")
-        runs = run_model(model_cfg, cfg, loss, predict_fn, u_exact, wrap, resampler)
+        runs = run_model(
+            model_cfg,
+            cfg,
+            loss,
+            predict_fn,
+            u_exact,
+            wrap,
+            resampler,
+            metrics_fn,
+            save_stem=run_dir / "models" / name,
+        )
         _save(run_dir / "results" / name, settings, runs, u_exact, x)
         results[name] = runs
 
     slug = title.replace(" ", "_")
+    marks = stage_switches(results)
     plot_loss_bands(
         {n: _pad([r["loss_history"] for r in runs]) for n, runs in results.items()},
         str(figs / f"{slug}_loss.pdf"),
         f"{title} - loss (median over seeds)",
+        marks=marks,
     )
     curves = {n: _common_steps(runs) for n, runs in results.items()}
     plot_loss_bands(
@@ -90,6 +105,7 @@ def compare_models(
         f"{title} - relative L2 error (median over seeds)",
         steps={n: s for n, (s, _) in curves.items()},
         y_label="rel. L2 error",
+        marks=marks,
     )
     if x is not None:
         plot_solution_grid(
@@ -109,9 +125,21 @@ def compare_models(
 
 
 def run_model(
-    model_cfg, train_cfg, loss, predict_fn, u_exact, wrap=None, resampler=None
+    model_cfg,
+    train_cfg,
+    loss,
+    predict_fn,
+    u_exact,
+    wrap=None,
+    resampler=None,
+    metrics_fn=None,
+    save_stem=None,
 ) -> list[Run]:
-    """Build and train one model per seed of `train_cfg`."""
+    """Build and train one model per seed of `train_cfg`.
+
+    `metrics_fn(model)`, if given, is called on each trained model and its
+    dict is stored under the run's "metrics" key.
+    """
     runs = []
     for seed in train_cfg.seeds:
         print(f"\n ----- seed {seed} -----")
@@ -125,6 +153,8 @@ def run_model(
             metric_fn=lambda m: rel_l2_error(predict_fn(m), u_exact),
             resampler=resampler,
         )
+        if save_stem is not None:
+            _save_model(_model_path(save_stem, seed), model)
         u = predict_fn(model)
         runs.append(
             {
@@ -141,9 +171,23 @@ def run_model(
                 "rel_l2_history": res.metric_history,
                 "metric_steps": res.metric_steps,
                 "u": u,
+                "metrics": {} if metrics_fn is None else metrics_fn(model),
             }
         )
     return runs
+
+
+def stage_switches(results: Results) -> dict[str, int] | None:
+    """The steps where one stage hands over to the next, for plot_loss_bands.
+
+    Only given when every seed of every model switched at the same steps, as
+    with fixed-length stages; with early stopping the switches differ per seed
+    and a single line per switch would be misleading, so None is returned.
+    """
+    ends = {tuple(r["stage_ends"][:-1]) for runs in results.values() for r in runs}
+    if len(ends) != 1:
+        return None
+    return {f"stage {i + 1} end": step for i, step in enumerate(ends.pop())}
 
 
 def median_prediction(runs: list[Run]) -> Array:
@@ -155,10 +199,14 @@ def summarize(results: Results) -> str:
 
     The std is the sample std (ddof=1): with a handful of seeds the population
     std understates the spread, by a factor sqrt(2/3) for three. One seed gives nan.
+    Each entry of a run's "metrics" gets a column of its own, after rel L2.
     """
+    first = next(iter(results.values()))[0]
+    extra = list(first.get("metrics", {}))
     header = (
         f"{'model':<26}{'params':>8}{'rel L2 (mean +- std)':>24}"
-        f"{'best loss':>12}{'steps':>8}{'time [s]':>10}"
+        + "".join(f"{k + ' (mean +- std)':>24}" for k in extra)
+        + f"{'best loss':>12}{'steps':>8}{'time [s]':>10}"
     )
     rows = [header, "-" * len(header)]
     for name, runs in results.items():
@@ -166,10 +214,15 @@ def summarize(results: Results) -> str:
             jnp.array([r[k] for r in runs])
             for k in ("rel_l2", "best_loss", "n_steps", "train_time")
         )
+        cols = ""
+        for k in extra:
+            v = jnp.array([r["metrics"][k] for r in runs])
+            cols += f"{v.mean():>14.3e} +- {v.std(ddof=1):<7.1e}"
         rows.append(
             f"{name:<26}{runs[0]['n_params']:>8}"
             f"{rel.mean():>14.3e} +- {rel.std(ddof=1):<7.1e}"
-            f"{jnp.median(best):>12.3e}{int(jnp.median(steps)):>8}"
+            + cols
+            + f"{jnp.median(best):>12.3e}{int(jnp.median(steps)):>8}"
             f"{jnp.median(time):>10.1f}"
         )
     return "\n".join(rows)
@@ -183,7 +236,51 @@ def load_results(run_dir: str | Path) -> Results:
     }
 
 
+def load_model(
+    run_dir: str | Path,
+    name: str,
+    model_cfg: ModelConfig,
+    seed: int = 0,
+    wrap: Callable[[nnx.Module], nnx.Module] | None = None,
+) -> nnx.Module:
+    run_dir = Path(run_dir)
+    meta = json.loads((run_dir / "results" / f"{name}.json").read_text())
+    if json.loads(_to_json(_model_settings(model_cfg))) != meta["settings"]["model"]:
+        raise ValueError(f"{name} in {run_dir} was trained with other model settings")
+    if (None if wrap is None else wrap.__name__) != meta["settings"]["wrap"]:
+        raise ValueError(f"{name} in {run_dir} was trained with another wrap")
+
+    model = model_cfg.build(nnx.Rngs(seed))
+    if wrap is not None:
+        model = wrap(model)
+    state = nnx.state(model, nnx.Param)
+    with jnp.load(_model_path(run_dir / "models" / name, seed)) as data:
+        leaves = jax.tree_util.tree_map_with_path(
+            lambda path, _: jnp.asarray(data[jax.tree_util.keystr(path)]), state
+        )
+    nnx.update(model, leaves)
+    return model
+
+
 # ---------- Saving and loading ----------
+
+
+def _to_json(obj: Any) -> str:
+    return json.dumps(obj, indent=2, default=lambda o: o.tolist())
+
+
+def _model_settings(model_cfg: ModelConfig) -> dict[str, Any]:
+    return {"type": type(model_cfg).__name__, **asdict(model_cfg)}
+
+
+def _model_path(stem: Path, seed: int) -> Path:
+    return stem.parent / f"{stem.name}_seed{seed}.npz"
+
+
+def _save_model(path: Path, model: nnx.Module) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    leaves, _ = jax.tree_util.tree_flatten_with_path(nnx.state(model, nnx.Param))
+    jnp.savez(path, **{jax.tree_util.keystr(k): v for k, v in leaves})
 
 
 def _save(stem: Path, settings, runs, u_exact, x) -> None:
@@ -199,9 +296,7 @@ def _save(stem: Path, settings, runs, u_exact, x) -> None:
         "versions": {p: version(p) for p in ("jax", "flax", "optax", "soap-jax")},
         "x64": jax.config.jax_enable_x64,
     }
-    stem.with_suffix(".json").write_text(
-        json.dumps(meta, indent=2, default=lambda o: o.tolist())
-    )
+    stem.with_suffix(".json").write_text(_to_json(meta))
 
 
 def _load(stem: Path) -> list[Run]:

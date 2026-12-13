@@ -162,9 +162,12 @@ def _train_stage(model, loss, stage, tx, cfg, metric_fn, log, resampler, pts, ke
         if not checking:
             continue
 
-        stagnant = 0 if best_loss < ref * (1 - cfg.rel_tol) else stagnant + 1
+        # abs(ref): a loss can be negative (the Ritz energy), where
+        # ref * (1 - rel_tol) would lie above ref and count every check as progress.
+        improved = not math.isfinite(ref) or best_loss < ref - cfg.rel_tol * abs(ref)
+        stagnant = 0 if improved else stagnant + 1
         ref = best_loss
-        if stagnant >= cfg.patience:
+        if stage.early_stop and stagnant >= cfg.patience:
             stop_reason = "converged"
             break
 

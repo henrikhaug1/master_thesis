@@ -143,6 +143,22 @@ def graded_points(
     return pts.reshape(-1, 2), area.ravel()
 
 
+def patch_points(
+    lo, hi, n, inside, center, theta_min, theta_max, a, n_r, n_theta, beta
+):
+    lo, hi = jnp.asarray(lo), jnp.asarray(hi)
+    h = (hi - lo) / n
+    grid = grid_points(lo + h / 2, hi - h / 2, n, inside)
+    r = jnp.linalg.norm(grid - jnp.asarray(center), axis=1)
+    grid = grid[r > a]
+    grid_area = jnp.full(grid.shape[0], jnp.prod(h))
+
+    patch, patch_area = graded_points(
+        center, theta_min, theta_max, lambda theta: a, n_r, n_theta, beta
+    )
+    return jnp.concatenate([grid, patch]), jnp.concatenate([grid_area, patch_area])
+
+
 def residual_density_points(model, residual, candidates, n, key, k=1.0, c=1.0):
     """n of the candidates, drawn without replacement with probability
     proportional to |r|^k / mean(|r|^k) + c, r the residual at each (RAD)."""

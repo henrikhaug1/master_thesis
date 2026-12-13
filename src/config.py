@@ -20,6 +20,7 @@ from src.sampling import (  # noqa: E402
     Resampler,
     graded_points,
     grid_points,
+    patch_points,
     random_points,
     residual_density_points,
 )
@@ -66,6 +67,7 @@ class Stage:
     steps: int
     lr: float | None = None
     options: dict = field(default_factory=dict)
+    early_stop: bool = True
 
 
 @dataclass(frozen=True)
@@ -99,12 +101,6 @@ class TrainConfig:
 
 
 # ---------- Collocation ----------
-# Each strategy places the interior points for a src.sampling.Domain:
-# points(domain) returns them with their loss weights (None weighs them all
-# equally), and tag names the strategy in run folders. RADCollocation also
-# moves its points during training, through resampler().
-
-
 @dataclass(frozen=True)
 class GridCollocation:
     """An evenly spaced grid of n points per axis over the domain's box, keeping
@@ -179,6 +175,35 @@ class GradedCollocation:
 
 
 @dataclass(frozen=True)
+class PatchCollocation:
+    n: int
+    n_r: int
+    n_theta: int
+    a: float = 0.2
+    beta: float = 2.0
+
+    @property
+    def tag(self) -> str:
+        return f"patch-a{self.a:g}-b{self.beta:g}"
+
+    def points(self, domain: Domain):
+        if domain.center is None:
+            raise ValueError("PatchCollocation needs a Domain with a center")
+        return patch_points(
+            domain.lo,
+            domain.hi,
+            self.n,
+            domain.inside,
+            domain.center,
+            *domain.theta_range,
+            self.a,
+            self.n_r,
+            self.n_theta,
+            self.beta,
+        )
+
+
+@dataclass(frozen=True)
 class RADCollocation:
     """n points, redrawn every `every` steps where the residual is large: the
     residual-based adaptive distribution (RAD) of Wu et al., CMAME 403 (2023).
@@ -226,7 +251,11 @@ class RADCollocation:
 
 
 CollocationConfig = (
-    GridCollocation | RandomCollocation | GradedCollocation | RADCollocation
+    GridCollocation
+    | RandomCollocation
+    | GradedCollocation
+    | PatchCollocation
+    | RADCollocation
 )
 
 

@@ -1,4 +1,5 @@
 import jax
+import jax.numpy as jnp
 
 
 def derivatives(model, x, order=2):
@@ -20,3 +21,7 @@ def derivatives(model, x, order=2):
 def laplacian(H, dims=None):
     dims = range(H.shape[-1]) if dims is None else dims
     return sum(H[:, i, i] for i in dims)
+
+
+def fill_grid(mask, values):
+    return jnp.full(mask.shape, jnp.nan).at[mask].set(values)

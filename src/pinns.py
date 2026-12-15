@@ -128,3 +128,64 @@ class HardConstraint(nnx.Module):
     def __call__(self, x):
         u = self.phi(x) * self.net(x)
         return u if self.g is None else u + self.g(x)
+
+
+def zoom(pts, scale, n_space=None):
+    return pts.at[:, :n_space].multiply(scale)
+
+
+class SplitModel(nnx.Module):
+    def __init__(
+        self,
+        nets,
+        ratio,
+        hole,
+        out_power=0.5,
+        n_space=None,
+        singular=None,
+        basis=None,
+        n_coeff=1,
+        shared=False,
+    ):
+        self.nets = nnx.List(nets)
+        self.ratio = ratio
+        self.hole = hole
+        self.out_power = out_power
+        self.n_space = n_space
+        self.singular = singular
+        self.basis = basis
+        self.shared = shared
+        if singular is None:
+            self.c = None
+        else:
+            self.c = nnx.Param(jnp.zeros(() if basis is None else n_coeff))
+
+    def zoom(self, pts, scale):
+        return zoom(pts, scale, self.n_space)
+
+    def coefficient(self, pts):
+        return self.c[...] if self.basis is None else self.basis(pts) @ self.c[...]
+
+    def enriched(self, k):
+        return self.c is not None and (self.shared or k == len(self.nets) - 1)
+
+    def local(self, k):
+        def u(p):
+            out = self.ratio ** (self.out_power * k) * self.nets[k](p)
+            if self.enriched(k):
+                x = self.zoom(p, self.ratio**k)
+                out = out + (self.coefficient(x) * self.singular(x))[:, None]
+            return out
+
+        return u
+
+    def region(self, k, pts):
+        return self.local(k)(self.zoom(pts, self.ratio**-k))
+
+    def __call__(self, pts):
+        u = self.region(0, pts)
+        size = jnp.max(jnp.abs(pts[:, : self.n_space]), axis=1, keepdims=True)
+        for k in range(1, len(self.nets)):
+            inside = size < self.hole * self.ratio ** (k - 1)
+            u = jnp.where(inside, self.region(k, pts), u)
+        return u

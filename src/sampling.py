@@ -168,3 +168,19 @@ def residual_density_points(model, residual, candidates, n, key, k=1.0, c=1.0):
         key, candidates.shape[0], (n,), replace=False, p=p / jnp.sum(p)
     )
     return candidates[idx]
+
+
+def at_times(xy, times):
+    return jnp.concatenate(
+        [jnp.column_stack([xy, jnp.full(xy.shape[0], t)]) for t in times]
+    )
+
+
+def split_point_counts(regions):
+    interior = sum(r["interior"].shape[0] for r in regions)
+    other = sum(p.shape[0] for r in regions for p, _, _ in r["dirichlet"])
+    for k, r in enumerate(regions):
+        for key in ("outer", "inner"):
+            if r[key] is not None and (key == "inner" or k > 0):
+                other += r[key].shape[0]
+    return interior, other

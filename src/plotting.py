@@ -294,3 +294,238 @@ def plot_heatmap(
         fig.savefig(filename, dpi=150, bbox_inches="tight")
         plt.close(fig)
     return im
+
+
+_SPLIT_RAMPS = {
+    "MLP": ("#8fbcf0", "#123f75"),
+    "KANN_cheb_decay": ("#f9c3a4", "#8a3408"),
+}
+
+
+def split_label(n_nets):
+    return "1 network" if n_nets == 1 else f"{n_nets} nested networks"
+
+
+def plot_split_curves(
+    x,
+    curves,
+    labels,
+    x_label,
+    y_label,
+    title,
+    filename,
+    x_scale="linear",
+    x_lim=None,
+    band=True,
+    markers=True,
+):
+    from matplotlib.colors import LinearSegmentedColormap
+
+    fig, axes = plt.subplots(
+        1, len(labels), figsize=(5 * len(labels), 4.3), sharey=True, squeeze=False
+    )
+    for ax, (name, label) in zip(axes[0], labels.items()):
+        ramp = LinearSegmentedColormap.from_list(
+            name, _SPLIT_RAMPS.get(name, ("#bbbbbb", "#222222"))
+        )
+        for i, (n_nets, by_model) in enumerate(curves.items()):
+            c = jnp.asarray(by_model[name])
+            color = ramp(i / max(len(curves) - 1, 1))
+            ax.plot(
+                x,
+                jnp.median(c, axis=0),
+                color=color,
+                lw=2,
+                ls="--" if n_nets == 1 else "-",
+                marker="os^Dvp"[i % 6] if markers else None,
+                ms=5,
+                label=split_label(n_nets),
+            )
+            if band:
+                ax.fill_between(x, c.min(0), c.max(0), color=color, alpha=0.2, lw=0)
+        ax.set_xscale(x_scale)
+        if x_lim is not None:
+            ax.set_xlim(*x_lim)
+        ax.set_yscale("log")
+        ax.set_title(label)
+        ax.set_xlabel(x_label)
+        ax.grid(True, alpha=0.25)
+        ax.legend(frameon=False, fontsize=9)
+    axes[0, 0].set_ylabel(y_label)
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_split_pieces(model, exact_solution, label, filename, x_min=1e-6):
+    n_nets = len(model.nets)
+    colors = plt.get_cmap("viridis")(jnp.linspace(0.0, 0.85, n_nets))
+    fig, (ax_u, ax_e) = plt.subplots(2, 1, figsize=(7, 6.5), sharex=True)
+    x_all = jnp.geomspace(x_min, 1.0, 400)
+    ax_u.plot(x_all, exact_solution(x_all), color="black", lw=1, label="exact")
+    for k in range(n_nets):
+        lo = x_min if k == n_nets - 1 else model.hole * model.ratio**k
+        x = jnp.geomspace(lo, model.ratio**k, 200)
+        u = model.region(k, x[:, None])[:, 0]
+        ax_u.plot(x, u, color=colors[k], lw=2.5, alpha=0.6, label=f"network {k}")
+        ax_e.plot(
+            x, jnp.abs(u - exact_solution(x)) / exact_solution(x), color=colors[k]
+        )
+        if k > 0:
+            for ax in (ax_u, ax_e):
+                ax.axvline(
+                    model.hole * model.ratio ** (k - 1), color="gray", lw=0.8, ls=":"
+                )
+    ax_u.set_xscale("log")
+    ax_u.set_ylabel("u")
+    ax_u.legend(frameon=False, fontsize=9)
+    ax_u.set_title(f"{label}, {n_nets} nested networks: each network on its own part")
+    ax_e.set_yscale("log")
+    ax_e.set_xlabel("x (dotted: where the model switches network)")
+    ax_e.set_ylabel("relative error")
+    for ax in (ax_u, ax_e):
+        ax.grid(True, alpha=0.25)
+    fig.tight_layout()
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def fem_label(method):
+    return f"FEM {method.replace('_', ' ')}"
+
+
+def plot_error_vs_dofs(
+    fem, nets, fem_styles, net_styles, run_labels, panels, title, filename
+):
+    line_styles = ("-", ":", "--", "-.")
+    fig, axes = plt.subplots(
+        1, len(panels), figsize=(10, 4.2), sharex=True, sharey=True, squeeze=False
+    )
+    for ax, (key, panel_title) in zip(axes[0], panels):
+        for method, d in fem.items():
+            ax.plot(
+                d["n_dofs"],
+                d[key],
+                ms=5,
+                lw=1.6,
+                label=fem_label(method),
+                **fem_styles[method],
+            )
+        for (run_label, model), m in nets.items():
+            color = net_styles[model]["color"]
+            ls = line_styles[list(run_labels).index(run_label) % len(line_styles)]
+            level = float(jnp.median(m[key]))
+            ax.axhspan(
+                float(m[key].min()), float(m[key].max()), color=color, alpha=0.15, lw=0
+            )
+            ax.axhline(
+                level,
+                color=color,
+                ls=ls,
+                lw=1.6,
+                label=f"{net_styles[model]['label']} ({run_label})",
+            )
+            ax.plot(m["n_params"], level, "*", color=color, ms=13, mec="white")
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlabel(
+            "degrees of freedom" + (" (★ network parameters)" if nets else "")
+        )
+        ax.set_title(panel_title, fontsize=11)
+        ax.grid(True, which="major", alpha=0.25)
+    axes[0, 0].set_ylabel("relative L2 error")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.0),
+        ncol=3 if nets else 4,
+        frameon=False,
+        fontsize=9,
+    )
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_fem_rates(rates, fem_styles, n_levels, filename):
+    omegas = list(rates)
+    fig, ax = plt.subplots(figsize=(6.4, 4.4))
+    w = jnp.linspace(min(omegas), max(omegas), 200)
+    theory = dict(color="#8a8a8a", lw=1.2, zorder=1)
+    ax.plot(w, 180 / w, label="theory", **theory)
+    ax.axhline(1.0, **theory)
+    ax.axhline(1.5, **theory)
+    for method, style in fem_styles.items():
+        ax.plot(
+            omegas,
+            [rates[o][method] for o in omegas],
+            ms=8,
+            label=fem_label(method),
+            **{**style, "ls": "none"},
+        )
+    for y, text in ((1.5, "3/2"), (1.0, "1"), (0.5, "λ = π/ω")):
+        ax.annotate(
+            text,
+            (1.02, y),
+            xycoords=ax.get_yaxis_transform(),
+            va="center",
+            color="#666666",
+        )
+    ax.set_xticks(omegas)
+    ax.set_ylim(0, 1.75)
+    ax.set_xlabel("corner angle ω [degrees]")
+    ax.set_ylabel("rate p in error ~ dofs$^{-p}$")
+    ax.set_title(f"FEM convergence rates (last {n_levels} refinement levels)")
+    ax.grid(True, alpha=0.25)
+    ax.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.16),
+        ncol=3,
+        frameon=False,
+        fontsize=9,
+    )
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_error_maps(panels, pts, u_exact, title, filename):
+    from matplotlib.colors import LogNorm
+
+    axis = jnp.unique(pts[:, 0].round(10))
+    n = len(axis)
+    ij = jnp.rint((pts + 1.0) / 2.0 * (n - 1)).astype(int)
+    ncols = len(panels) // 2
+    fig, axes = plt.subplots(
+        2,
+        ncols,
+        figsize=(3.5 * ncols + 0.8, 7),
+        sharex=True,
+        sharey=True,
+        layout="constrained",
+    )
+    for ax, (panel_title, u) in zip(axes.ravel(), panels):
+        err = jnp.full((n, n), jnp.nan)
+        err = err.at[ij[:, 0], ij[:, 1]].set(jnp.abs(u - u_exact))
+        mesh = ax.pcolormesh(
+            axis,
+            axis,
+            jnp.maximum(err, 1e-7).T,
+            norm=LogNorm(1e-6, 1e-1),
+            cmap="magma",
+            shading="nearest",
+            rasterized=True,
+        )
+        ax.set_aspect("equal")
+        ax.set_title(panel_title, fontsize=10)
+    for ax in axes[-1]:
+        ax.set_xlabel("x")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("y")
+    fig.colorbar(mesh, ax=axes, label="absolute error", shrink=0.8, extend="both")
+    fig.suptitle(title)
+    fig.savefig(filename, dpi=150, bbox_inches="tight")
+    plt.close(fig)

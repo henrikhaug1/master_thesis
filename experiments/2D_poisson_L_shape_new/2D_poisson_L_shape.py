@@ -21,8 +21,9 @@ from src.config import (
 from src.experiment import compare_models, median_prediction
 from src.loss import dirichlet_loss, loss_fn
 from src.plotting import plot_fields, plot_solution_grid
-from src.sampling import Domain, segment_points
-from src.utils import derivatives, laplacian
+from src.geometry import in_wedge, polar, square_points, wedge_domain
+from src.sampling import segment_points
+from src.utils import derivatives, fill_grid, laplacian
 
 OUT_DIR = Path(__file__).parent / "single"
 TITLE = "2D Laplace corner"
@@ -54,18 +55,6 @@ MODELS = {
 
 
 # ---------- Problem ----------
-def polar(x, y):
-    """r and theta, with theta in [0, 2 pi) measured from the positive x-axis."""
-    r = jnp.sqrt(x**2 + y**2)
-    theta = jnp.mod(jnp.arctan2(y, x), 2 * pi)
-    return r, theta
-
-
-def in_domain(x, y, omega):
-    _, theta = polar(x, y)
-    return theta <= omega + 1e-6  # tolerance keeps points on the theta = omega edge
-
-
 def exact_solution(x, y, omega):
     lam = pi / omega
     r, theta = polar(x, y)
@@ -78,23 +67,6 @@ def residual(model, pts):
 
 
 def boundary_points(omega, density, beta=1.0):
-    """The outer square where theta <= omega, plus the two edges meeting at the
-    corner, whose points are packed toward it for beta > 1."""
-    corners = [
-        (X_MAX, Y_MIN),
-        (X_MAX, Y_MAX),
-        (X_MIN, Y_MAX),
-        (X_MIN, Y_MIN),
-        (X_MAX, Y_MIN),
-    ]
-    outer = jnp.concatenate(
-        [
-            segment_points(a, b, density=density, endpoint=False)
-            for a, b in zip(corners, corners[1:])
-        ]
-    )
-    _, theta = polar(outer[:, 0], outer[:, 1])
-    outer = outer[(theta > 1e-6) & (theta < omega - 1e-6)]
     c, s = float(jnp.cos(omega)), float(jnp.sin(omega))
     exit_r = 1.0 / max(abs(c), abs(s))
     edge_0 = segment_points((0.0, 0.0), (X_MAX, 0.0), density=density, beta=beta)
@@ -104,33 +76,15 @@ def boundary_points(omega, density, beta=1.0):
         n=max(2, round(exit_r * density)) + 1,
         beta=beta,
     )[1:]
-    return jnp.concatenate([outer, edge_0, edge_omega])
-
-
-def square_radius(theta):
-    """Distance from the corner to the edge of the square along angle theta."""
-    return 1.0 / jnp.maximum(jnp.abs(jnp.cos(theta)), jnp.abs(jnp.sin(theta)))
-
-
-def domain(omega):
-    """The square minus the wedge theta > omega, seen in polar coordinates from
-    the corner for graded points."""
-    return Domain(
-        lo=(X_MIN, Y_MIN),
-        hi=(X_MAX, Y_MAX),
-        inside=lambda x, y: in_domain(x, y, omega),
-        center=(0.0, 0.0),
-        theta_range=(0.0, omega),
-        r_max_fn=square_radius,
-    )
+    return jnp.concatenate([square_points(1.0, omega, density), edge_0, edge_omega])
 
 
 def main():
     omega = OMEGA_DEG * pi / 180
     title = f"{TITLE} omega {OMEGA_DEG}"
-    pts, weights = COLLOCATION.points(domain(omega))
+    pts, weights = COLLOCATION.points(wedge_domain(omega))
     resampler = (
-        COLLOCATION.resampler(domain(omega), residual)
+        COLLOCATION.resampler(wedge_domain(omega), residual)
         if isinstance(COLLOCATION, RADCollocation)
         else None
     )
@@ -138,7 +92,7 @@ def main():
     xg = jnp.linspace(X_MIN, X_MAX, N_EVAL)
     yg = jnp.linspace(Y_MIN, Y_MAX, N_EVAL)
     X, Y = jnp.meshgrid(xg, yg, indexing="ij")
-    mask = in_domain(X, Y, omega)
+    mask = in_wedge(X, Y, omega)
     eval_pts = jnp.stack([X[mask], Y[mask]], axis=-1)
 
     bc_pts = boundary_points(omega, BC_DENSITY, BC_BETA)
@@ -176,8 +130,7 @@ def main():
 
     # ---------- Plotting ----------
     fields = {
-        name: jnp.full(X.shape, jnp.nan).at[mask].set(median_prediction(runs))
-        for name, runs in results.items()
+        name: fill_grid(mask, median_prediction(runs)) for name, runs in results.items()
     }
 
     U_exact = jnp.where(mask, exact_solution(X, Y, omega), jnp.nan)

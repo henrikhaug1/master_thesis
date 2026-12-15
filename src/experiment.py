@@ -13,7 +13,13 @@ import jax.numpy as jnp
 from jax import Array
 
 from src.config import CollocationConfig, ModelConfig, TrainConfig
-from src.metrics import max_error, n_params, rel_l2_error
+from src.metrics import (
+    convergence_rate,
+    dofs_to_reach,
+    max_error,
+    n_params,
+    rel_l2_error,
+)
 from src.plotting import plot_loss_bands, plot_solution_grid
 from src.sampling import Resampler
 from src.train import train
@@ -265,8 +271,12 @@ def load_model(
 # ---------- Saving and loading ----------
 
 
+def _json_value(obj: Any) -> Any:
+    return obj.__name__ if callable(obj) else obj.tolist()
+
+
 def _to_json(obj: Any) -> str:
-    return json.dumps(obj, indent=2, default=lambda o: o.tolist())
+    return json.dumps(obj, indent=2, default=_json_value)
 
 
 def _model_settings(model_cfg: ModelConfig) -> dict[str, Any]:
@@ -363,3 +373,107 @@ def _common_steps(runs: list[Run]) -> tuple[Array, Array]:
         ]
     )
     return steps, curves
+
+
+# ---------- Several runs ----------
+
+
+def load_models(run_dir, name, model_cfg, seeds, wrap=None):
+    return [load_model(run_dir, name, model_cfg, seed, wrap=wrap) for seed in seeds]
+
+
+def map_runs(all_results, fn):
+    return {
+        n_nets: {
+            name: jnp.stack([fn(run) for run in runs]) for name, runs in results.items()
+        }
+        for n_nets, results in all_results.items()
+    }
+
+
+def _run_value(run, key):
+    return run[key] if key in run else run["metrics"][key]
+
+
+def split_table(all_results, names, columns):
+    widths = [int(fmt.split(".")[0]) for _, _, fmt in columns]
+    header = f"{'model':<18}{'networks':>9}{'params':>8}" + "".join(
+        f"{title:>{w}}" for (title, _, _), w in zip(columns, widths)
+    )
+    lines = ["median over seeds", "", header, "-" * len(header)]
+    for name in names:
+        for n_nets, results in all_results.items():
+            runs = results[name]
+            cells = "".join(
+                f"{float(jnp.median(jnp.array([_run_value(r, key) for r in runs]))):>{fmt}}"
+                for _, key, fmt in columns
+            )
+            lines.append(f"{name:<18}{n_nets:>9}{runs[0]['n_params']:>8}" + cells)
+    return "\n".join(lines)
+
+
+# ---------- FEM references ----------
+
+
+def load_fem(run_dir, methods, corner_radius):
+    fem = {}
+    for method in methods:
+        with jnp.load(Path(run_dir) / "results" / f"{method}.npz") as data:
+            d = {k: jnp.asarray(data[k]) for k in data.files}
+        corner = jnp.linalg.norm(d["pts"], axis=1) < corner_radius
+        d["rel_l2"] = jnp.array([rel_l2_error(u, d["u_exact"]) for u in d["u"]])
+        d["corner"] = jnp.array(
+            [rel_l2_error(u[corner], d["u_exact"][corner]) for u in d["u"]]
+        )
+        fem[method] = d
+    return fem
+
+
+def net_errors(run_dir, models, u_exact, corner):
+    results = load_results(run_dir)
+    nets = {}
+    for model in models:
+        if model not in results:
+            continue
+        runs = results[model]
+        if runs[0]["u"].shape != u_exact.shape:
+            raise ValueError(f"{run_dir} uses other evaluation points than the FEM")
+        nets[model] = dict(
+            rel_l2=jnp.array([rel_l2_error(r["u"], u_exact) for r in runs]),
+            corner=jnp.array(
+                [rel_l2_error(r["u"][corner], u_exact[corner]) for r in runs]
+            ),
+            n_params=runs[0]["n_params"],
+            u=median_prediction(runs),
+        )
+    return nets
+
+
+def fem_table(tables, nets, methods, model_labels, n_levels):
+    omegas = list(tables)
+    lines = ["FEM convergence rates p, error ~ dofs^-p", ""]
+    lines.append(f"{'omega':>6}{'lambda':>8}" + "".join(f"{m:>13}" for m in methods))
+    for o in omegas:
+        lines.append(
+            f"{o:>6}{180 / o:>8.3f}"
+            + "".join(
+                f"{convergence_rate(tables[o][m]['n_dofs'], tables[o][m]['rel_l2_mesh'], n_levels):>13.2f}"
+                for m in methods
+            )
+        )
+    lines += ["", "dofs each FEM method needs to match the network's median error", ""]
+    lines.append(
+        f"{'omega':>6}  {'network':<30}{'rel L2':>11}"
+        + "".join(f"{m:>13}" for m in methods)
+    )
+    for o in omegas:
+        for (run_label, model), m in nets[o].items():
+            target = float(jnp.median(m["rel_l2"]))
+            cells = ""
+            for method in methods:
+                d = tables[o][method]
+                n = dofs_to_reach(d["n_dofs"], d["rel_l2"], target)
+                cells += f"{'-' if n is None else f'{n:.0f}':>13}"
+            name = f"{model_labels[model]} ({run_label})"
+            lines.append(f"{o:>6}  {name:<30}{target:>11.3e}{cells}")
+    return "\n".join(lines)

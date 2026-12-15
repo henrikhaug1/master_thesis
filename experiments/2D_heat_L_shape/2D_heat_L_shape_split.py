@@ -1,23 +1,30 @@
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import flax.nnx as nnx
 import jax
 import jax.numpy as jnp
-import matplotlib.pyplot as plt
 
-from src.config import KANNConfig, MLPConfig, ModelConfig, Stage, TrainConfig
-from src.experiment import compare_models, load_model, median_prediction
-from src.loss import dirichlet_loss
-from src.metrics import rel_l2_error
-from src.plotting import plot_fields
-from src.sampling import grid_points, random_points, segment_points
-from src.utils import derivatives, laplacian
+from src.bases import ChebyshevBasis
+from src.config import KANNConfig, MLPConfig, SplitConfig, Stage, TrainConfig
+from src.experiment import compare_models, load_models, median_prediction, split_table
+from src.geometry import (
+    arc_points,
+    edge_points,
+    in_wedge,
+    in_wedge_outside,
+    polar,
+    square_points,
+)
+from src.loss import split_loss
+from src.metrics import rel_l2_error, rel_l2_on_sets, rel_l2_regions
+from src.pinns import zoom
+from src.plotting import plot_fields, plot_split_curves
+from src.sampling import at_times, grid_points, random_points, split_point_counts
+from src.utils import derivatives, fill_grid, laplacian
 
 OUT_DIR = Path(__file__).parent / "split"
 FIGS_DIR = OUT_DIR / "figs"
@@ -28,6 +35,8 @@ pi = jnp.pi
 OMEGA_DEG = 270
 T = 1.0
 SOLUTION = "changing"
+ENRICH = "all"
+C_DEGREE = 8
 N_NETS = (1, 3)
 RATIO = 0.25
 HOLE = 0.125
@@ -58,66 +67,40 @@ SOLUTIONS = {
 MLP_WIDTH = {1: 96, 2: 67, 3: 55}
 KAN_WIDTH = {1: 36, 2: 25, 3: 20}
 LABELS = {"MLP": "MLP", "KANN_cheb_decay": "Chebyshev KAN"}
+CHEBYSHEV = ChebyshevBasis(C_DEGREE, domain=(0.0, T))
 
 
 # ---------- Models ----------
-def zoom(pts, scale):
-    return pts * jnp.array([scale, scale, 1.0])
-
-
-class SplitModel(nnx.Module):
-    def __init__(self, nets):
-        self.nets = nnx.List(nets)
-
-    def local(self, k):
-        return lambda p: RATIO ** (k / 2) * self.nets[k](p)
-
-    def region(self, k, pts):
-        return self.local(k)(zoom(pts, RATIO**-k))
-
-    def __call__(self, pts):
-        u = self.region(0, pts)
-        size = jnp.max(jnp.abs(pts[:, :2]), axis=1, keepdims=True)
-        for k in range(1, len(self.nets)):
-            u = jnp.where(size < HOLE * RATIO ** (k - 1), self.region(k, pts), u)
-        return u
-
-
-@dataclass(frozen=True)
-class SplitConfig:
-    net: ModelConfig
-    n_nets: int
-
-    def build(self, rngs):
-        return SplitModel([self.net.build(rngs) for _ in range(self.n_nets)])
-
-
 def models(n_nets):
     w_mlp, w_kan = MLP_WIDTH[n_nets], KAN_WIDTH[n_nets]
     return {
-        "MLP": SplitConfig(MLPConfig((3, w_mlp, w_mlp, w_mlp, 1)), n_nets),
-        "KANN_cheb_decay": SplitConfig(
-            KANNConfig(
-                (3, w_kan, w_kan, w_kan, 1),
-                basis="cheb",
-                basis_options=dict(degree=5, scale=2.0, decay=-2.0),
-                input_options=dict(domain=((-1.0, -1.0, 0.0), (1.0, 1.0, T))),
-            ),
+        name: SplitConfig(
+            net,
             n_nets,
-        ),
+            RATIO,
+            HOLE,
+            n_space=2,
+            enrich=ENRICH,
+            singular=singular,
+            basis=time_basis,
+            n_coeff=C_DEGREE + 1,
+        )
+        for name, net in (
+            ("MLP", MLPConfig((3, w_mlp, w_mlp, w_mlp, 1))),
+            (
+                "KANN_cheb_decay",
+                KANNConfig(
+                    (3, w_kan, w_kan, w_kan, 1),
+                    basis="cheb",
+                    basis_options=dict(degree=5, scale=2.0, decay=-2.0),
+                    input_options=dict(domain=((-1.0, -1.0, 0.0), (1.0, 1.0, T))),
+                ),
+            ),
+        )
     }
 
 
 # ---------- Problem ----------
-def polar(x, y):
-    return jnp.sqrt(x**2 + y**2), jnp.mod(jnp.arctan2(y, x), 2 * pi)
-
-
-def in_domain(x, y, omega):
-    _, theta = polar(x, y)
-    return theta <= omega + 1e-6
-
-
 def modes(pts, omega, which):
     lam = pi / omega
     r, theta = polar(pts[:, 0], pts[:, 1])
@@ -136,62 +119,63 @@ def source(pts, omega):
     return modes(pts, omega, 1)
 
 
+def exact_coefficient(t):
+    return SOLUTIONS[SOLUTION][0][1](t)
+
+
+def singular(pts):
+    lam = 180 / OMEGA_DEG
+    r, theta = polar(pts[:, 0], pts[:, 1])
+    return r**lam * jnp.sin(lam * theta)
+
+
+def time_basis(pts):
+    return CHEBYSHEV(pts[:, 2])
+
+
 def residual(u_k, k, pts, omega):
     _, g, H = derivatives(u_k, pts, order=2)
-    f = source(zoom(pts, RATIO**k), omega)
+    f = source(zoom(pts, RATIO**k, 2), omega)
     return RATIO ** (2 * k) * (g[:, 2] - f) - laplacian(H, dims=(0, 1))
-
-
-# ---------- Points ----------
-def at_times(xy, times):
-    return jnp.concatenate(
-        [jnp.column_stack([xy, jnp.full(xy.shape[0], t)]) for t in times]
-    )
-
-
-def square_points(h, omega, density):
-    corners = [(h, -h), (h, h), (-h, h), (-h, -h), (h, -h)]
-    pts = jnp.concatenate(
-        [
-            segment_points(a, b, density=density, endpoint=False)
-            for a, b in zip(corners, corners[1:])
-        ]
-    )
-    _, theta = polar(pts[:, 0], pts[:, 1])
-    return pts[(theta > 1e-6) & (theta < omega - 1e-6)]
-
-
-def edge_points(start, omega, density):
-    n = max(8, round(density))
-    c, s = float(jnp.cos(omega)), float(jnp.sin(omega))
-    exit_r = 1.0 / max(abs(c), abs(s))
-    end = (exit_r * c, exit_r * s)
-    edge_0 = segment_points((start, 0.0), (1.0, 0.0), n=n)
-    edge_omega = segment_points((start * end[0], start * end[1]), end, n=n)
-    return jnp.concatenate([edge_0, edge_omega])
 
 
 def training_points(n_nets, omega):
     density = BC_DENSITY / n_nets
     n_interior, n_initial = N_INTERIOR // n_nets, N_INITIAL // n_nets
     times = jnp.linspace(0.0, T, N_T)
+    outer = at_times(square_points(1.0, omega, density), times)
     regions = []
     for k in range(n_nets):
         innermost = k == n_nets - 1
         hole = 0.0 if innermost else HOLE
-
-        def inside(x, y, *_, hole=hole):
-            size = jnp.maximum(jnp.abs(x), jnp.abs(y))
-            return in_domain(x, y, omega) & (size > hole)
-
         key, key_0 = jax.random.split(jax.random.key(k))
-        initial = random_points((-1, -1), (1, 1), n_initial, key_0, inside)
+        initial = at_times(
+            random_points(
+                (-1, -1),
+                (1, 1),
+                n_initial,
+                key_0,
+                lambda x, y, hole=hole: in_wedge_outside(x, y, omega, hole),
+            ),
+            [0.0],
+        )
+        dirichlet = [
+            (at_times(edge_points(hole, omega, density), times), 0.0, W_BC),
+            (initial, exact_solution(zoom(initial, RATIO**k, 2), omega), W_IC),
+        ]
+        if k == 0:
+            dirichlet.append((outer, exact_solution(outer, omega), W_BC))
         regions.append(
             dict(
-                interior=random_points((-1, -1, 0), (1, 1, T), n_interior, key, inside),
-                initial=at_times(initial, [0.0]),
-                edges=at_times(edge_points(hole, omega, density), times),
-                outer=at_times(square_points(1.0, omega, density), times),
+                interior=random_points(
+                    (-1, -1, 0),
+                    (1, 1, T),
+                    n_interior,
+                    key,
+                    lambda x, y, t, hole=hole: in_wedge_outside(x, y, omega, hole),
+                ),
+                dirichlet=dirichlet,
+                outer=outer,
                 inner=None
                 if innermost
                 else at_times(square_points(HOLE, omega, 4 * density), times),
@@ -200,155 +184,75 @@ def training_points(n_nets, omega):
     return regions
 
 
-# ---------- Loss ----------
-def split_loss(model, regions, omega):
-    total = 0.0
-    for k, pts in enumerate(regions):
-        u_k = model.local(k)
-        loss = jnp.mean(residual(u_k, k, pts["interior"], omega) ** 2)
-        loss += W_BC * dirichlet_loss(u_k, pts["edges"])
-
-        u_initial = exact_solution(zoom(pts["initial"], RATIO**k), omega)
-        loss += W_IC * dirichlet_loss(u_k, pts["initial"], u_initial)
-
-        outer = pts["outer"]
-        if k == 0:
-            loss += W_BC * dirichlet_loss(u_k, outer, exact_solution(outer, omega))
-        else:
-            u_outer = model.region(k - 1, zoom(outer, RATIO**k))[:, 0]
-            loss += W_MATCH * dirichlet_loss(u_k, outer, u_outer)
-
-        if pts["inner"] is not None:
-            u_inner = model.region(k + 1, zoom(pts["inner"], RATIO**k))[:, 0]
-            loss += W_MATCH * dirichlet_loss(u_k, pts["inner"], u_inner)
-
-        total += loss / RATIO**k
-    return total
-
-
-# ---------- Comparison ----------
-def error_by_distance(model, radii, times, omega):
-    theta = jnp.linspace(0.0, omega, 66)[1:-1]
-    ray = jnp.stack([jnp.cos(theta), jnp.sin(theta)], axis=-1)
-    errors = []
-    for r in radii:
-        pts = at_times(r * ray, times)
-        errors.append(rel_l2_error(model(pts)[:, 0], exact_solution(pts, omega)))
-    return jnp.array(errors)
-
-
-def error_by_time(model, xy, times, omega):
-    errors = []
-    for t in times:
-        pts = at_times(xy, [t])
-        errors.append(rel_l2_error(model(pts)[:, 0], exact_solution(pts, omega)))
-    return jnp.array(errors)
-
-
-def plot_curves(x, curves, x_label, y_label, title, filename, x_scale="linear"):
-    ramps = {
-        "MLP": ["#8fbcf0", "#257de0", "#123f75"],
-        "KANN_cheb_decay": ["#f9c3a4", "#e8601c", "#8a3408"],
-    }
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.3), sharey=True)
-    for ax, (name, label) in zip(axes, LABELS.items()):
-        for i, (n_nets, by_model) in enumerate(curves.items()):
-            c = by_model[name]
-            color = ramps[name][i % 3]
-            ax.plot(
-                x,
-                jnp.median(c, axis=0),
-                color=color,
-                lw=2,
-                ls="--" if n_nets == 1 else "-",
-                marker="os^"[i % 3],
-                ms=5,
-                label="1 network" if n_nets == 1 else f"{n_nets} nested networks",
-            )
-            ax.fill_between(x, c.min(0), c.max(0), color=color, alpha=0.2, lw=0)
-        ax.set_xscale(x_scale)
-        ax.set_yscale("log")
-        ax.set_title(label)
-        ax.set_xlabel(x_label)
-        ax.grid(True, alpha=0.25)
-        ax.legend(frameon=False, fontsize=9)
-    axes[0].set_ylabel(y_label)
-    fig.suptitle(title)
-    fig.tight_layout()
-    fig.savefig(filename, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
-
-def comparison_table(all_results):
-    header = (
-        f"{'model':<18}{'networks':>9}{'params':>8}{'rel L2':>12}"
-        f"{f'r < {R_CORNER:g}':>12}{f't = {T:g}':>12}{'time [s]':>10}"
-    )
-    lines = ["median over seeds", "", header, "-" * len(header)]
-    for name in LABELS:
-        for n_nets, results in all_results.items():
-            runs = results[name]
-            rel, time = (
-                float(jnp.median(jnp.array([r[k] for r in runs])))
-                for k in ("rel_l2", "train_time")
-            )
-            corner, final = (
-                float(jnp.median(jnp.array([r["metrics"][k] for r in runs])))
-                for k in ("corner", "final")
-            )
-            lines.append(
-                f"{name:<18}{n_nets:>9}{runs[0]['n_params']:>8}{rel:>12.3e}"
-                f"{corner:>12.3e}{final:>12.3e}{time:>10.0f}"
-            )
-    return "\n".join(lines)
+def least_squares_start(model):
+    omega = OMEGA_DEG * pi / 180
+    pts = training_points(1, omega)[0]
+    slope = jax.vmap(jax.jacfwd(CHEBYSHEV))
+    rows, rhs = [], []
+    for p, basis, target in (
+        (pts["interior"], slope, source),
+        (pts["dirichlet"][1][0], CHEBYSHEV, exact_solution),
+        (pts["outer"], CHEBYSHEV, exact_solution),
+    ):
+        w = 1 / jnp.sqrt(p.shape[0])
+        rows.append(w * basis(p[:, 2]) * singular(p)[:, None])
+        rhs.append(w * target(p, omega))
+    model.c[...] = jnp.linalg.lstsq(jnp.concatenate(rows), jnp.concatenate(rhs))[0]
+    return model
 
 
 def main():
     omega = OMEGA_DEG * pi / 180
     xg = jnp.linspace(-1.0, 1.0, N_EVAL)
     X, Y = jnp.meshgrid(xg, xg, indexing="ij")
-    mask = in_domain(X, Y, omega)
-    xy = grid_points((-1, -1), (1, 1), N_EVAL, lambda x, y: in_domain(x, y, omega))
+    mask = in_wedge(X, Y, omega)
+    xy = grid_points((-1, -1), (1, 1), N_EVAL, lambda x, y: in_wedge(x, y, omega))
     times = jnp.linspace(0.0, T, N_T_EVAL)
     eval_pts = at_times(xy, times)
     u_exact = exact_solution(eval_pts, omega)
     corner = jnp.linalg.norm(eval_pts[:, :2], axis=1) < R_CORNER
     final = eval_pts[:, 2] == T
+    t_fine = jnp.linspace(0.0, T, 201)
 
     def region_errors(model):
-        u = model(eval_pts)[:, 0]
-        return dict(
-            corner=rel_l2_error(u[corner], u_exact[corner]),
-            final=rel_l2_error(u[final], u_exact[final]),
-        )
+        out = rel_l2_regions(model(eval_pts)[:, 0], u_exact, corner=corner, final=final)
+        if model.c is not None:
+            c = CHEBYSHEV(t_fine) @ model.c[...]
+            out["c"] = rel_l2_error(c, exact_coefficient(t_fine))
+        return out
 
     weights = dict(bc=W_BC, ic=W_IC, m=W_MATCH)
     w_tag = "-".join(f"w{k}{w:g}" for k, w in weights.items() if w != 1)
     sol_tag = "" if SOLUTION == "fading" else SOLUTION
+    e_tag = {None: "", "inner": "enrich", "all": "enrichall"}[ENRICH]
     radii = jnp.geomspace(1e-3, 1.0, 13)
     plot_times = jnp.linspace(0.0, T, 11)
+    distance_sets = [at_times(arc_points(r, omega, 64), times) for r in radii]
+    time_sets = [at_times(xy, [t]) for t in plot_times]
+    distance_exact = [exact_solution(p, omega) for p in distance_sets]
+    time_exact = [exact_solution(p, omega) for p in time_sets]
+    wrap = least_squares_start if ENRICH else None
     all_results, by_distance, by_time = {}, {}, {}
     for n_nets in N_NETS:
         regions = training_points(n_nets, omega)
-        n_int = sum(p["interior"].shape[0] for p in regions)
-        n_other = sum(
-            v.shape[0]
-            for p in regions
-            for k, v in p.items()
-            if k != "interior" and v is not None
-        )
+        n_int, n_other = split_point_counts(regions)
         print(
             f"\n===== {n_nets} network(s), omega = {OMEGA_DEG} deg, {n_int} interior "
             f"and {n_other} initial, boundary and matching points ====="
         )
         title = " ".join(
-            filter(None, (TITLE, sol_tag, f"omega {OMEGA_DEG} split {n_nets}"))
+            filter(None, (TITLE, sol_tag, e_tag, f"omega {OMEGA_DEG} split {n_nets}"))
         )
         configs = models(n_nets)
         results, run_dir = compare_models(
             configs,
             TRAIN,
-            loss=lambda model, regions=regions: split_loss(model, regions, omega),
+            loss=lambda model, regions=regions: split_loss(
+                model,
+                regions,
+                lambda u_k, k, pts: residual(u_k, k, pts, omega),
+                W_MATCH,
+            ),
             predict_fn=lambda model: model(eval_pts)[:, 0],
             u_exact=u_exact,
             out_dir=OUT_DIR,
@@ -369,7 +273,10 @@ def main():
                 w_bc=W_BC,
                 w_ic=W_IC,
                 w_match=W_MATCH,
+                enrich=ENRICH,
+                c_degree=C_DEGREE,
             ),
+            wrap=wrap,
             metrics_fn=region_errors,
             run_name="-".join(
                 filter(
@@ -378,6 +285,7 @@ def main():
                         TRAIN.name,
                         f"split{n_nets}",
                         sol_tag,
+                        e_tag,
                         w_tag,
                         f"omega{OMEGA_DEG}",
                     ),
@@ -388,22 +296,22 @@ def main():
 
         by_distance[n_nets], by_time[n_nets] = {}, {}
         for name, config in configs.items():
-            nets = [load_model(run_dir, name, config, seed) for seed in TRAIN.seeds]
+            nets = load_models(run_dir, name, config, TRAIN.seeds, wrap=wrap)
             by_distance[n_nets][name] = jnp.stack(
-                [error_by_distance(m, radii, times, omega) for m in nets]
+                [rel_l2_on_sets(m, distance_sets, distance_exact) for m in nets]
             )
             by_time[n_nets][name] = jnp.stack(
-                [error_by_time(m, xy, plot_times, omega) for m in nets]
+                [rel_l2_on_sets(m, time_sets, time_exact) for m in nets]
             )
-
-        def final_field(u):
-            return jnp.full(X.shape, jnp.nan).at[mask].set(u[final])
 
         plot_fields(
             X,
             Y,
-            final_field(u_exact),
-            {name: final_field(median_prediction(r)) for name, r in results.items()},
+            fill_grid(mask, u_exact[final]),
+            {
+                name: fill_grid(mask, median_prediction(r)[final])
+                for name, r in results.items()
+            },
             "x",
             "y",
             f"{title} t {T:g}",
@@ -413,10 +321,11 @@ def main():
         )
 
     FIGS_DIR.mkdir(exist_ok=True)
-    stem = "-".join(filter(None, ("split", sol_tag, w_tag, f"omega{OMEGA_DEG}")))
-    plot_curves(
+    stem = "-".join(filter(None, ("split", sol_tag, e_tag, w_tag, f"omega{OMEGA_DEG}")))
+    plot_split_curves(
         radii,
         by_distance,
+        LABELS,
         "distance from the corner r",
         "relative L2 error at distance r",
         f"Heat equation ({SOLUTION}): error against distance from the corner, "
@@ -424,15 +333,24 @@ def main():
         FIGS_DIR / f"{stem}_error_vs_distance.pdf",
         x_scale="log",
     )
-    plot_curves(
+    plot_split_curves(
         plot_times,
         by_time,
+        LABELS,
         "time t",
         "relative L2 error at time t",
         f"Heat equation ({SOLUTION}): error against time, ω = {OMEGA_DEG}°",
         FIGS_DIR / f"{stem}_error_vs_time.pdf",
     )
-    table = comparison_table(all_results)
+    columns = [
+        ("rel L2", "rel_l2", "12.3e"),
+        (f"r < {R_CORNER:g}", "corner", "12.3e"),
+        (f"t = {T:g}", "final", "12.3e"),
+        ("time [s]", "train_time", "10.0f"),
+    ]
+    if ENRICH:
+        columns.insert(3, ("c(t)", "c", "12.3e"))
+    table = split_table(all_results, LABELS, columns)
     print("\n" + table)
     (FIGS_DIR / f"{stem}_summary.txt").write_text(table + "\n")
 

@@ -74,3 +74,19 @@ def ritz_loss(
     if bc_fn is not None:
         loss += w_bc * bc_fn(model)
     return loss
+
+
+def split_loss(model, regions, residual, w_match=1.0):
+    total = 0.0
+    for k, pts in enumerate(regions):
+        u_k = model.local(k)
+        loss = jnp.mean(residual(u_k, k, pts["interior"]) ** 2)
+        for p, values, weight in pts["dirichlet"]:
+            loss += weight * dirichlet_loss(u_k, p, values)
+        neighbours = ((k - 1, pts["outer"] if k > 0 else None), (k + 1, pts["inner"]))
+        for j, p in neighbours:
+            if p is not None:
+                u_j = model.region(j, model.zoom(p, model.ratio**k))[:, 0]
+                loss += w_match * dirichlet_loss(u_k, p, u_j)
+        total += loss / model.ratio ** (2 * model.out_power * k)
+    return total

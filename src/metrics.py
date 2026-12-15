@@ -19,6 +19,12 @@ def _sq_norm(v: Array, weights: Array) -> Array:
     return jnp.sum(weights * jnp.sum(v**2, axis=1))
 
 
+def rel_l2_quad(u_pred: Array, u_exact: Array, weights: Array) -> float:
+    return float(
+        jnp.sqrt(_sq_norm(u_pred - u_exact, weights) / _sq_norm(u_exact, weights))
+    )
+
+
 def rel_h1_errors(
     u_pred: Array, u_exact: Array, grad_pred: Array, grad_exact: Array, weights: Array
 ) -> dict[str, float]:
@@ -50,3 +56,40 @@ def n_params(model: nnx.Module) -> int:
     return sum(
         a.size for a in jax.tree.leaves(nnx.to_pure_dict(nnx.state(model, nnx.Param)))
     )
+
+
+def rel_pointwise_error(u_pred: Array, u_exact: Array) -> Array:
+    return jnp.abs(u_pred - u_exact) / jnp.abs(u_exact)
+
+
+def rel_l2_regions(u_pred: Array, u_exact: Array, **masks: Array) -> dict:
+    return {name: rel_l2_error(u_pred[m], u_exact[m]) for name, m in masks.items()}
+
+
+def rel_l2_by_ring(u_pred: Array, u_exact: Array, r: Array, edges: Array) -> Array:
+    rings = [(r >= a) & (r < b) for a, b in zip(edges, edges[1:])]
+    return jnp.array([rel_l2_error(u_pred[ring], u_exact[ring]) for ring in rings])
+
+
+def rel_l2_on_sets(model, point_sets, exact_values) -> Array:
+    return jnp.array(
+        [rel_l2_error(model(p)[:, 0], u) for p, u in zip(point_sets, exact_values)]
+    )
+
+
+def dofs_to_reach(n_dofs: Array, err: Array, target: float) -> float | None:
+    below = jnp.nonzero(err <= target)[0]
+    if len(below) == 0:
+        return None
+    i = int(below[0])
+    if i == 0:
+        return float(n_dofs[0])
+    n0, n1 = jnp.log(n_dofs[i - 1 : i + 1].astype(float))
+    e0, e1 = jnp.log(err[i - 1 : i + 1])
+    return float(jnp.exp(n0 + (jnp.log(target) - e0) * (n1 - n0) / (e1 - e0)))
+
+
+def convergence_rate(n_dofs: Array, err: Array, n_levels: int) -> float:
+    n = jnp.log(n_dofs[-n_levels:].astype(float))
+    e = jnp.log(err[-n_levels:])
+    return -float(jnp.polyfit(n, e, 1)[0])

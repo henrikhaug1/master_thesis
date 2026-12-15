@@ -5,6 +5,7 @@ of code, so changing a setting is a one-line edit, and each result can store
 the exact settings that produced it (see src.experiment).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import flax.nnx as nnx
@@ -14,7 +15,8 @@ import jax.numpy as jnp
 jax.config.update("jax_enable_x64", True)
 
 from src.bases import BSplineBasis, ChebyshevBasis  # noqa: E402 -- after the x64 switch
-from src.pinns import KANN, MLP  # noqa: E402
+from src.metrics import n_params  # noqa: E402
+from src.pinns import KANN, MLP, SplitModel  # noqa: E402
 from src.sampling import (  # noqa: E402
     Domain,
     Resampler,
@@ -324,4 +326,39 @@ class KANNConfig:
         )
 
 
-ModelConfig = MLPConfig | KANNConfig
+@dataclass(frozen=True)
+class SplitConfig:
+    net: MLPConfig | KANNConfig
+    n_nets: int
+    ratio: float = 0.25
+    hole: float = 0.125
+    out_power: float = 0.5
+    n_space: int | None = None
+    enrich: str | None = None
+    singular: Callable | None = None
+    basis: Callable | None = None
+    n_coeff: int = 1
+
+    def build(self, rngs: nnx.Rngs) -> SplitModel:
+        return SplitModel(
+            [self.net.build(rngs) for _ in range(self.n_nets)],
+            self.ratio,
+            self.hole,
+            out_power=self.out_power,
+            n_space=self.n_space,
+            singular=None if self.enrich is None else self.singular,
+            basis=self.basis,
+            n_coeff=self.n_coeff,
+            shared=self.enrich == "all",
+        )
+
+
+def split_width(make, n_nets, base_width):
+    def size(w):
+        return n_params(make(w).build(nnx.Rngs(0)))
+
+    target = size(base_width)
+    return min(range(2, base_width + 1), key=lambda w: abs(n_nets * size(w) - target))
+
+
+ModelConfig = MLPConfig | KANNConfig | SplitConfig
